@@ -2,7 +2,7 @@
   "name": "dsh-connect-raccoon",
   "displayName": "DSH Connect 商汤小浣熊",
   "description": "把本机已登录的商汤小浣熊（Raccoon Work）模型接入 DeepSeek Harness：自动读取模型目录、积分倍率与限免信息，按模型声明的档位发送推理强度并支持图片输入，调用计入你自己的账号积分。",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "author": "huasong798",
@@ -42,6 +42,7 @@
     "icon.svg",
     "cordis.patch.yml",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
@@ -50,6 +51,7 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-llm": ">=0.3.0-rc.3 <0.4.0-0",
     "@deepseek-ai/dsh-llm-pi-ai": ">=0.3.0-rc.3 <0.4.0-0",
+    "@deepseek-ai/schemastery": ">=3.20.0 <4.0.0",
     "@earendil-works/pi-ai": ">=1.9.0 <2.0.0"
   },
   "dsh": {

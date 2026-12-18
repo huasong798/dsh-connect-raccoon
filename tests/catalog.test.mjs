@@ -176,3 +176,16 @@ test('returns no models for malformed catalog payloads', () => {
   assert.deepEqual(normalizeModelCatalog({}), [])
   assert.deepEqual(normalizeModelCatalog({ data: { categories: [{ type: 'chat', models: [] }] } }), [])
 })
+
+test('a stale fallback entry hides remembered prices and time-bound promotions', () => {
+  const [limitedFree, discounted] = normalizeModelCatalog(samplePayload).slice(1)
+  const staleFree = { ...limitedFree, stale: true }
+  const staleDiscount = { ...discounted, stale: true }
+  assert.equal(modelDisplayName(staleFree), 'GLM-5.3-Flash')
+  assert.equal(modelDisplayName(staleDiscount), 'Qwen4-Max')
+  assert.equal(modelBadgeOf(staleFree), undefined)
+  assert.equal(modelBadgeOf(staleDiscount), undefined)
+  // Capabilities are not time-bound and stay available from the fallback.
+  assert.deepEqual(modelInputModalities(staleFree), ['text', 'image'])
+  assert.equal(defaultThinkingEffortOf(staleFree.thinking), 'off')
+})

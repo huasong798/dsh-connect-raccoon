@@ -9,161 +9,36 @@
  * Connectivity verified against DSH 0.3.0-rc.3 and 商汤小浣熊 desktop 1.3.3.
  */
 
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-
 import { createProvider } from '@earendil-works/pi-ai'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
+import z from '@deepseek-ai/schemastery'
 
-import {
-  defaultThinkingEffortOf,
-  modelBadgeOf,
-  modelDisplayName,
-  modelInputModalities,
-  normalizeModelCatalog,
-  thinkingLevelMapOf,
-} from './lib/catalog.js'
+import { defaultThinkingEffortOf, modelBadgeOf } from './lib/catalog.js'
 import { FALLBACK_MODELS } from './lib/fallback-models.js'
+import { RACCOON_AUTH_FILE_ENV, readRaccoonCredentials, resolveRaccoonAuthFile } from './lib/auth.js'
+import { fetchRaccoonCatalog } from './lib/gateway.js'
+import { RACCOON_PROVIDER, RACCOON_PROVIDER_NAME, toPiModel } from './lib/model.js'
+import { DEFAULT_REFRESH_INTERVAL_HOURS, nextRefreshDelayMs, refreshIntervalMs } from './lib/refresh.js'
 
 export const name = 'dsh-connect-raccoon'
 export const inject = ['llm']
 
-export const RACCOON_PROVIDER = 'raccoon'
-export const RACCOON_PROVIDER_NAME = '商汤小浣熊'
-export const RACCOON_API_BASE = 'https://xiaohuanxiong.com/api/web/llm/v2'
-export const RACCOON_AUTH_FILE_ENV = 'DSH_CONNECT_RACCOON_AUTH_FILE'
-export const RACCOON_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000
+export { RACCOON_AUTH_FILE_ENV, RACCOON_PROVIDER, RACCOON_PROVIDER_NAME }
+export { readRaccoonCredentials, resolveRaccoonAuthFile } from './lib/auth.js'
+export { fetchRaccoonCatalog } from './lib/gateway.js'
+export { toPiModel } from './lib/model.js'
 
-const CATALOG_ENDPOINT = `${RACCOON_API_BASE}/model_catalog`
-const CATALOG_TIMEOUT_MS = 20_000
-const MAX_AUTH_FILE_BYTES = 256 * 1024
-const MAX_TOKEN_CHARS = 64 * 1024
-
-/** The desktop app's normal per-user credential location. */
-export function defaultRaccoonAuthFile(home = os.homedir()) {
-  return path.join(home, '.office-raccoon', 'agent', 'config', 'auth.json')
-}
-
-/** Credential path: explicit environment override, otherwise the app default. */
-export function resolveRaccoonAuthFile(env = process.env, home = os.homedir()) {
-  const configured = typeof env[RACCOON_AUTH_FILE_ENV] === 'string' ? env[RACCOON_AUTH_FILE_ENV].trim() : ''
-  return configured ? path.resolve(configured) : defaultRaccoonAuthFile(home)
-}
-
-/** Read the desktop app's existing access token; never log or return it in diagnostics. */
-export function readRaccoonAccessToken(authFile = resolveRaccoonAuthFile()) {
-  let text
-  try {
-    const stat = fs.statSync(authFile)
-    if (!stat.isFile() || stat.size > MAX_AUTH_FILE_BYTES) throw new Error('AUTH_FILE_INVALID')
-    text = fs.readFileSync(authFile, 'utf8')
-  } catch (error) {
-    if (error?.code === 'ENOENT') {
-      throw new Error('未找到商汤小浣熊登录凭据。请先启动并登录商汤小浣熊桌面端，然后重试。')
-    }
-    throw new Error('商汤小浣熊登录凭据无法读取或格式无效。请在桌面端重新登录后重试。')
-  }
-
-  let document
-  try {
-    document = JSON.parse(text)
-  } catch {
-    throw new Error('商汤小浣熊登录凭据不是有效的 JSON。请在桌面端重新登录后重试。')
-  }
-  const candidate = document?.access_token || document?.token || document?.auth_token
-  if (typeof candidate !== 'string') {
-    throw new Error('商汤小浣熊登录凭据缺少访问令牌。请在桌面端重新登录后重试。')
-  }
-  const token = candidate.trim()
-  if (token === '' || token.length > MAX_TOKEN_CHARS || /\s/.test(token)) {
-    throw new Error('商汤小浣熊登录凭据中的访问令牌无效。请在桌面端重新登录后重试。')
-  }
-  if (jwtExpired(token)) {
-    throw new Error('商汤小浣熊登录已过期。请打开桌面端重新登录，再回到 DSH 重试。')
-  }
-  return token
-}
-
-/** Local expiry check only; signature and authorization remain the server's decision. */
-function jwtExpired(token) {
-  try {
-    const part = token.split('.')[1]
-    if (!part) return false
-    const payload = JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64url').toString('utf8'))
-    return typeof payload?.exp === 'number' && Number.isFinite(payload.exp) && payload.exp * 1000 <= Date.now() + 30_000
-  } catch {
-    return false
-  }
-}
-
-/** Fetch and normalize the live, account-owned Raccoon chat catalog. */
-export async function fetchRaccoonCatalog(token, fetchImpl = fetch) {
-  let response
-  try {
-    response = await fetchImpl(CATALOG_ENDPOINT, {
-      method: 'GET',
-      redirect: 'error',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS),
-    })
-  } catch (error) {
-    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-      throw new Error('商汤小浣熊模型目录请求超时（20 秒）。')
-    }
-    throw new Error('无法连接商汤小浣熊模型目录。请检查网络后重试。')
-  }
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) {
-      throw new Error(`商汤小浣熊登录状态未被接受（HTTP ${response.status}）。请打开桌面端重新登录。`)
-    }
-    throw new Error(`商汤小浣熊模型目录请求失败（HTTP ${response.status}）。`)
-  }
-  let payload
-  try {
-    payload = await response.json()
-  } catch {
-    throw new Error('商汤小浣熊模型目录响应不是有效的 JSON。')
-  }
-  const models = normalizeModelCatalog(payload)
-  if (models.length === 0) throw new Error('商汤小浣熊模型目录中没有可用的聊天模型。')
-  return models
-}
-
-const NO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
-
-/** Convert one normalized Raccoon entry into the descriptor consumed by pi-ai. */
-export function toPiModel(model) {
-  const thinkingLevelMap = thinkingLevelMapOf(model.thinking)
-  return {
-    id: model.id,
-    name: modelDisplayName(model),
-    api: 'openai-completions',
-    provider: RACCOON_PROVIDER,
-    baseUrl: RACCOON_API_BASE,
-    input: modelInputModalities(model),
-    cost: NO_COST,
-    contextWindow: model.contextWindow,
-    maxTokens: model.maxTokens,
-    reasoning: thinkingLevelMap !== undefined,
-    ...thinkingLevelMap === undefined ? {} : { thinkingLevelMap },
-    compat: {
-      // Raccoon's gateway speaks OpenAI chat completions, not OpenAI's
-      // account-hosted Responses/Stores API. Keep plain `system` messages and
-      // `max_tokens`, which its desktop runtime also sends.
-      supportsStore: false,
-      supportsDeveloperRole: false,
-      supportsReasoningEffort: thinkingLevelMap !== undefined,
-      supportsUsageInStreaming: true,
-      maxTokensField: 'max_tokens',
-    },
-  }
-}
+/** Plugin settings, editable in the profile's `cordis.patch.yml` or the plugin's settings form. */
+export const Config = z.object({
+  enabled: z.boolean().default(true)
+    .description('是否注册「商汤小浣熊」供应商；关闭后 DSH 不再提供这个模型来源。'),
+  authFile: z.string().default('')
+    .description('商汤小浣熊登录凭据文件路径。留空时先读环境变量 DSH_CONNECT_RACCOON_AUTH_FILE，再默认读取 %USERPROFILE%\\.office-raccoon\\agent\\config\\auth.json。'),
+  refreshIntervalHours: z.number().step(1).min(1).max(168).default(DEFAULT_REFRESH_INTERVAL_HOURS)
+    .description('模型目录的自动刷新间隔（小时）。'),
+}).default({}).description('DSH Connect 商汤小浣熊 设置。')
 
 /** Inert pi-ai credential plane: only the local Raccoon login is used. */
 const INERT_AUTH = {
@@ -227,12 +102,13 @@ class RaccoonAdapter extends PiAiAdapter {
 }
 
 /**
- * Build the provider + adapter pair. Exported for focused unit tests; production
- * callers use apply() below.
+ * Build the provider + adapter pair. The adapter is exercised through the
+ * Harness runtime; the pure pieces it relies on live under `lib/` and are
+ * unit-tested on their own.
  */
 export function createRaccoonAdapter(options) {
   const getModels = options.getModels
-  const resolveToken = options.resolveToken ?? readRaccoonAccessToken
+  const resolveCredentials = options.resolveCredentials
 
   const buildModels = () => getModels().map(toPiModel)
   const baseProvider = createProvider({
@@ -268,7 +144,14 @@ export function createRaccoonAdapter(options) {
   let profiles = new Map([[RACCOON_PROVIDER, profile]])
   const adapter = new RaccoonAdapter({
     profiles: () => profiles,
-    resolveApiKey: async () => resolveToken(),
+    // Re-read per request, so a login or account switch in the desktop app
+    // takes effect on the next call without reloading the plugin.
+    resolveApiKey: async () => resolveCredentials().accessToken,
+    prepareHeaders: (_request, headers) => {
+      const { orgCode } = resolveCredentials()
+      if (orgCode !== undefined) headers.set('X-Org-Code', orgCode)
+      return headers
+    },
     auth: INERT_AUTH,
     resolveAttachments: options.resolveAttachments,
   }, getModel)
@@ -284,35 +167,62 @@ export function createRaccoonAdapter(options) {
 }
 
 /** Plugin entry: register the `raccoon` provider route and keep its catalog fresh. */
-export function apply(ctx) {
-  let models = FALLBACK_MODELS
+export function apply(ctx, config) {
+  const settings = config ?? {}
+  if (settings.enabled === false) {
+    ctx.logger.info('dsh-connect-raccoon: disabled by configuration; the raccoon provider is not registered')
+    return
+  }
+  const authFile = resolveRaccoonAuthFile({ authFile: settings.authFile })
+  const intervalMs = refreshIntervalMs(settings.refreshIntervalHours)
+  const readCredentials = () => readRaccoonCredentials(authFile)
+
+  // The bundled roster is a capability fallback only. Its prices and promotions
+  // may be out of date, so stale entries show no multiplier and no badge until a
+  // live read replaces them.
+  let models = FALLBACK_MODELS.map(model => ({ ...model, stale: true }))
+  let fingerprint = JSON.stringify(models)
   let stopped = false
   let inFlight
+  let timer
+  let failures = 0
+
   const { adapter, invalidate } = createRaccoonAdapter({
     getModels: () => models,
+    resolveCredentials: readCredentials,
     resolveAttachments: () => ctx.get('attachments'),
   })
 
   ctx.llm.registerAdapter([RACCOON_PROVIDER], adapter)
 
+  /** Read the live catalog once; resolves to whether it was read successfully. */
   const refresh = () => {
-    if (stopped) return Promise.resolve(undefined)
+    if (stopped) return Promise.resolve(false)
     if (inFlight !== undefined) return inFlight
     inFlight = (async () => {
       try {
-        const token = readRaccoonAccessToken()
-        const next = await fetchRaccoonCatalog(token)
-        if (stopped) return undefined
-        models = next
-        invalidate()
+        const next = await fetchRaccoonCatalog(readCredentials())
+        if (stopped) return false
+        const nextFingerprint = JSON.stringify(next)
+        if (nextFingerprint !== fingerprint) {
+          models = next
+          fingerprint = nextFingerprint
+          invalidate()
+          try {
+            // Lets the model picker reload without a page refresh.
+            ctx.emit('llm/models-updated', RACCOON_PROVIDER)
+          } catch (error) {
+            ctx.logger.warn(`dsh-connect-raccoon: model-update notification failed: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
         ctx.logger.info(`dsh-connect-raccoon: loaded ${next.length} models from the live catalog`)
-        return next
+        return true
       } catch (error) {
         if (!stopped) {
           const message = error instanceof Error ? error.message : String(error)
-          ctx.logger.warn(`dsh-connect-raccoon: catalog refresh failed; using the last-known roster: ${message}`)
+          ctx.logger.warn(`dsh-connect-raccoon: catalog refresh failed; keeping the last-known roster: ${message}`)
         }
-        return undefined
+        return false
       } finally {
         inFlight = undefined
       }
@@ -320,13 +230,22 @@ export function apply(ctx) {
     return inFlight
   }
 
-  const timer = setInterval(() => { void refresh() }, RACCOON_REFRESH_INTERVAL_MS)
-  timer.unref?.()
+  const schedule = () => {
+    timer = setTimeout(() => { void run() }, nextRefreshDelayMs(intervalMs, failures))
+    timer.unref?.()
+  }
+  const run = async () => {
+    const ok = await refresh()
+    if (stopped) return
+    failures = ok ? 0 : failures + 1
+    schedule()
+  }
+
   ctx.effect(() => () => {
     stopped = true
-    clearInterval(timer)
+    if (timer !== undefined) clearTimeout(timer)
   })
-  void refresh()
+  void run()
 
   return { refresh }
 }
