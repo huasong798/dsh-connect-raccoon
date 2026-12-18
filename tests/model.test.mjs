@@ -48,8 +48,8 @@ test('describes a vision model with thinking tiers for the OpenAI-compatible gat
   assert.equal(descriptor.maxTokens, 100_000)
   assert.equal(descriptor.reasoning, true)
   assert.equal(descriptor.thinkingLevelMap.off, 'off')
-  assert.equal(descriptor.thinkingLevelMap.minimal, 'minimal')
-  assert.equal(descriptor.thinkingLevelMap.max, 'max')
+  assert.equal(descriptor.thinkingLevelMap.minimal, 'level_1')
+  assert.equal(descriptor.thinkingLevelMap.max, 'level_5')
   assert.equal(descriptor.thinkingLevelMap.medium, null)
   assert.deepEqual(descriptor.compat, {
     supportsStore: false,

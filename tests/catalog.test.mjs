@@ -125,19 +125,19 @@ test('maps Raccoon labels to pi-ai thinking levels without inventing unsupported
   const models = normalizeModelCatalog(samplePayload)
   assert.deepEqual(thinkingLevelMapOf(models[0].thinking), {
     off: null,
-    minimal: 'minimal',
+    minimal: 'level_1',
     low: null,
-    medium: 'medium',
+    medium: 'level_3',
     high: null,
     xhigh: null,
-    max: 'max',
+    max: 'level_5',
   })
   assert.deepEqual(thinkingLevelMapOf(models[1].thinking), {
     off: 'off',
     minimal: null,
-    low: 'low',
+    low: 'level_1',
     medium: null,
-    high: 'high',
+    high: 'level_3',
     xhigh: null,
     max: null,
   })

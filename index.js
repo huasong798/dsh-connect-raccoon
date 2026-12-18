@@ -11,7 +11,7 @@
 
 import { createProvider } from '@earendil-works/pi-ai'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
-import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
+import { LlmError, resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import z from '@deepseek-ai/schemastery'
 
@@ -21,6 +21,8 @@ import { RACCOON_AUTH_FILE_ENV, readRaccoonCredentials, resolveRaccoonAuthFile }
 import { fetchRaccoonCatalog } from './lib/gateway.js'
 import { RACCOON_PROVIDER, RACCOON_PROVIDER_NAME, toPiModel } from './lib/model.js'
 import { DEFAULT_REFRESH_INTERVAL_HOURS, nextRefreshDelayMs, refreshIntervalMs } from './lib/refresh.js'
+import { createAccountRestrictionGuard } from './lib/restrictions.js'
+import { createRaccoonApi } from './lib/transport.js'
 
 export const name = 'dsh-connect-raccoon'
 export const inject = ['llm']
@@ -29,6 +31,8 @@ export { RACCOON_AUTH_FILE_ENV, RACCOON_PROVIDER, RACCOON_PROVIDER_NAME }
 export { readRaccoonCredentials, resolveRaccoonAuthFile } from './lib/auth.js'
 export { fetchRaccoonCatalog } from './lib/gateway.js'
 export { toPiModel } from './lib/model.js'
+export { RESTRICTION_COOLDOWN_MS, isAccountRestrictionText } from './lib/restrictions.js'
+export { adaptRaccoonPayload } from './lib/transport.js'
 
 /** Plugin settings, editable in the profile's `cordis.patch.yml` or the plugin's settings form. */
 export const Config = z.object({
@@ -109,6 +113,17 @@ class RaccoonAdapter extends PiAiAdapter {
 export function createRaccoonAdapter(options) {
   const getModels = options.getModels
   const resolveCredentials = options.resolveCredentials
+  const restrictionGuard = options.restrictionGuard ?? createAccountRestrictionGuard()
+  const defaultPolicy = resolveRetryPolicy(undefined, 'dsh-connect-raccoon default retryPolicy')
+  // HTTP 429 from this vendor can mean the account-level 200109 restriction,
+  // and retrying it is counted as another abnormal call. Never auto-retry a
+  // rate-limit answer; retry only transient transport/server failures, twice.
+  const retryPolicy = resolveRetryPolicy({
+    mode: 'normal',
+    maxRetries: 2,
+    retryableCodes: defaultPolicy.retryableCodes.filter(code => code !== 'RATE_LIMIT'),
+    backoff: { initialDelayMs: 1000, maxDelayMs: 8000, jitterRatio: 0.2 },
+  }, 'dsh-connect-raccoon retryPolicy')
 
   const buildModels = () => getModels().map(toPiModel)
   const baseProvider = createProvider({
@@ -126,7 +141,10 @@ export function createRaccoonAdapter(options) {
       },
     },
     models: buildModels(),
-    api: openAICompletionsApi(),
+    api: createRaccoonApi(openAICompletionsApi(), {
+      guard: restrictionGuard,
+      createBlockedError: message => new LlmError(message, 'RATE_LIMIT'),
+    }),
   })
   // getModels is read live, so a catalog refresh is visible on the next call.
   const provider = { ...baseProvider, getModels: () => buildModels() }
@@ -134,7 +152,7 @@ export function createRaccoonAdapter(options) {
     provider: RACCOON_PROVIDER,
     displayName: RACCOON_PROVIDER_NAME,
     streamIdleTimeoutMs: 300_000,
-    retryPolicy: resolveRetryPolicy(undefined, 'dsh-connect-raccoon retryPolicy'),
+    retryPolicy,
     configuredMaxTokens: new Map(),
     modelErrors: new Map(),
     ...REQUEST_IMAGE_BUDGETS,

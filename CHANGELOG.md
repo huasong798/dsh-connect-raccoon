@@ -1,5 +1,14 @@
 # 更新日志
 
+## 0.2.1
+
+- 将思考档位改为厂商的私有字段 `raccoon_thinking_level`（`level_1`–`level_5`），不再向上游发送 `reasoning_effort`；选 `off` 时不发送档位字段。
+- 不再自动重试 HTTP 429：小浣熊的 429 可能是账号级风控 `200109`，重试会被视为新的异常调用；其他瞬时错误最多重试 2 次。
+- 收到 `200109` 后，插件在本地暂停该账号的请求 3 小时，后续请求直接给出说明，不会再打到上游，避免用户连续点击重试延长限制。
+- 新增单元测试覆盖错误码识别、冷却期和请求载荷改写，测试数量从 23 项增加到 27 项。
+- 用本地模拟网关验证了发往上游的请求体：默认 Minimal 档位最终发送 `raccoon_thinking_level: "level_1"`，且不含 `reasoning_effort`；模拟 `200109` 时没有出现 DSH 的 5 次自动重试。
+- 本次发布未再向真实小浣熊账号发请求：验证期间该账号已被上游临时限制，等待自动解除后再在真实环境复测。
+
 ## 0.2.0
 
 - 新增插件配置项 `enabled`、`authFile`、`refreshIntervalHours`，可在插件设置或 `cordis.patch.yml` 中修改；`authFile` 优先于环境变量 `DSH_CONNECT_RACCOON_AUTH_FILE`。
