@@ -1,0 +1,60 @@
+{
+  "name": "dsh-connect-raccoon",
+  "displayName": "DSH Connect 商汤小浣熊",
+  "description": "把本机已登录的商汤小浣熊（Raccoon Work）模型接入 DeepSeek Harness：自动读取模型目录、积分倍率与限免信息，按模型声明的档位发送推理强度并支持图片输入，调用计入你自己的账号积分。",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "author": "huasong798",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "raccoon",
+    "xiaohuanxiong",
+    "sensenova",
+    "model-provider"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huasong798/dsh-connect-raccoon.git"
+  },
+  "homepage": "https://github.com/huasong798/dsh-connect-raccoon#readme",
+  "bugs": {
+    "url": "https://github.com/huasong798/dsh-connect-raccoon/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.3.0-rc.3 <0.4.0-0"
+  },
+  "main": "./index.js",
+  "icon": "icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.3 <0.4.0-0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.3.0-rc.3 <0.4.0-0",
+    "@earendil-works/pi-ai": ">=1.9.0 <2.0.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

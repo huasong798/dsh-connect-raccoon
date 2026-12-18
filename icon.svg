@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="8" x2="116" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#163c35"/>
+      <stop offset="1" stop-color="#0b2233"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="34" y1="24" x2="94" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#eafff5"/>
+      <stop offset="1" stop-color="#a7e8d5"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <circle cx="64" cy="68" r="43" fill="#35d6b0" opacity=".13"/>
+  <!-- Ears -->
+  <path d="M31 51 26 24q-1-7 6-4l23 13Z" fill="url(#fur)"/>
+  <path d="M97 51 102 24q1-7-6-4L73 33Z" fill="url(#fur)"/>
+  <path d="M32 39 30 28l11 7Z" fill="#f58c8c"/>
+  <path d="M96 39 98 28l-11 7Z" fill="#f58c8c"/>
+  <!-- Head and mask -->
+  <path d="M64 25c-27 0-44 14-44 38 0 26 18 43 44 43s44-17 44-43c0-24-17-38-44-38Z" fill="url(#fur)"/>
+  <path d="M25 56c8-10 21-10 33-3 4 2 8 2 12 0 12-7 25-7 33 3 3 8 1 17-5 23-9 9-18 3-28 1-4-1-8-1-12 0-10 2-19 8-28-1-6-6-8-15-5-23Z" fill="#173d49"/>
+  <ellipse cx="44" cy="65" rx="6.5" ry="8" fill="#fff"/>
+  <ellipse cx="84" cy="65" rx="6.5" ry="8" fill="#fff"/>
+  <circle cx="45" cy="66" r="3.3" fill="#102b34"/>
+  <circle cx="83" cy="66" r="3.3" fill="#102b34"/>
+  <circle cx="46" cy="64.5" r="1" fill="#fff"/>
+  <circle cx="84" cy="64.5" r="1" fill="#fff"/>
+  <!-- Muzzle -->
+  <ellipse cx="64" cy="84" rx="19" ry="14" fill="#f8fffc"/>
+  <path d="M57 79q7-5 14 0-1 6-7 8-6-2-7-8Z" fill="#1b3942"/>
+  <path d="M64 87v5m0 0q-6 5-11 0m11 0q6 5 11 0" fill="none" stroke="#1b3942" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- Spark of included credits -->
+  <path d="m104 24 2.6 6.4L113 33l-6.4 2.6L104 42l-2.6-6.4L95 33l6.4-2.6Z" fill="#ffd36a"/>
+</svg>

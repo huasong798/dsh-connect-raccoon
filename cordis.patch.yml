@@ -1,0 +1,5 @@
+# Add the Raccoon provider route without changing the profile's current model.
+# Authentication is read from the 商汤小浣熊 desktop app's existing local login.
+- insert:
+    - id: dsh-connect-raccoon
+      name: dsh-connect-raccoon
