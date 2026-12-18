@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Connect Raccoon Work",
-    "description": "Connects the locally signed-in 商汤小浣熊 (Raccoon Work) desktop app's models to DSH. Refreshes the live catalog, credit multipliers, limited-free/discount status and thinking levels, labels models with their multiplier badge, supports catalog-declared image input, and bills calls to your own account."
+    "description": "Connects 商汤小浣熊 (Raccoon Work) to DSH. The settings card supports WeChat QR sign-in or reuses the desktop app's local session, shows account credits with login rewards, and lets you enable models individually with multiplier/promotion badges. Requests use the plugin's own in-process direct adapter with native thinking levels and a local three-hour cooldown after a 200109 account restriction."
   }
 }

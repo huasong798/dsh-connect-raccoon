@@ -3,7 +3,14 @@ import test from 'node:test'
 
 import { normalizeCatalogEntry } from '../lib/catalog.js'
 import { RACCOON_API_BASE } from '../lib/gateway.js'
-import { RACCOON_PROVIDER, toPiModel } from '../lib/model.js'
+import {
+  RACCOON_PROVIDER,
+  catalogBadge,
+  defaultCatalogThinkingEffort,
+  toPiCatalogModel,
+  toPiModel,
+} from '../lib/model.js'
+import { fallbackModels } from '../lib/upstream.js'
 
 const visionThinking = normalizeCatalogEntry({
   api_protocol: 'chat',
@@ -74,4 +81,47 @@ test('a stale fallback entry shows its bare name and no price', () => {
   const descriptor = toPiModel({ ...visionThinking, stale: true })
   assert.equal(descriptor.name, 'Vision-Model')
   assert.equal(descriptor.reasoning, true)
+})
+
+test('the settings-card account catalog converts to the same direct request descriptors', () => {
+  const fallback = fallbackModels()
+  assert.equal(fallback.length, 10, 'offline roster tracks our latest known catalog')
+  const free = fallback.find(model => model.id === 'sn-sensenova-6-9-flash')
+  assert.equal(free.name, 'SenseNova-6.9-Flash · 免费')
+  assert.equal(free.free, true)
+  assert.equal(free.vision, true)
+  const descriptor = toPiCatalogModel(free)
+  assert.equal(descriptor.id, 'sn-sensenova-6-9-flash')
+  assert.equal(descriptor.name, 'SenseNova-6.9-Flash · 免费')
+  assert.equal(descriptor.baseUrl, RACCOON_API_BASE)
+  assert.deepEqual(descriptor.input, ['text', 'image'])
+  assert.equal(descriptor.thinkingLevelMap.off, 'off')
+  assert.equal(descriptor.thinkingLevelMap.low, 'level_1')
+  assert.equal(descriptor.thinkingLevelMap.high, 'level_3')
+  assert.equal(descriptor.thinkingLevelMap.max, 'level_5')
+  assert.equal(defaultCatalogThinkingEffort(free), 'off')
+  assert.deepEqual(catalogBadge(free), {
+    text: { en: 'Limited-time free', zh: '限免至12.21' },
+    tone: 'success',
+  })
+
+  const charged = fallback.find(model => model.id === 'sn-deepseek-v4-1-flash-1214')
+  assert.equal(charged.name, 'DeepSeek-V4.1-Flash-1214 · x0.5→x0.45')
+  assert.equal(charged.rate, 0.45)
+  assert.equal(charged.rateBase, 0.5)
+  const chargedDescriptor = toPiCatalogModel(charged)
+  assert.equal(chargedDescriptor.reasoning, true)
+  assert.equal(chargedDescriptor.thinkingLevelMap.off, 'off')
+  assert.equal(defaultCatalogThinkingEffort(charged), 'off')
+  assert.deepEqual(catalogBadge(charged), {
+    text: { en: 'Limited-time discount', zh: '限时优惠' },
+    tone: 'info',
+  })
+})
+
+test('an enabled-catalog hidden router is not offered while the all-ready list carries ten entries', () => {
+  const ids = fallbackModels().map(model => model.id)
+  assert.ok(ids.includes('raccoon-090dd3'))
+  assert.equal(new Set(ids).size, ids.length)
+  assert.ok(!ids.includes('raccoon-19b265'))
 })
